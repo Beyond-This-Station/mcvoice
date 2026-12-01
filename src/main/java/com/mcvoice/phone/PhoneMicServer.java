@@ -45,6 +45,7 @@ public final class PhoneMicServer {
     private final AtomicReference<Socket> activeAudio = new AtomicReference<>();
 
     private volatile boolean running;
+    private volatile ServerSocket serverSocket;
     private Thread acceptThread;
     private String page;
     private volatile long lastAudioNanos;
@@ -68,6 +69,7 @@ public final class PhoneMicServer {
             server.page = loadPage();
             server.running = true;
             ServerSocket socket = new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"));
+            server.serverSocket = socket;
             Thread t = new Thread(() -> server.acceptLoop(socket), "McVoice-PhoneMic");
             t.setDaemon(true);
             server.acceptThread = t;
@@ -112,6 +114,15 @@ public final class PhoneMicServer {
 
     private void shutdown() {
         running = false;
+        // closing the listening socket is what unblocks accept(); interrupt() alone does not
+        ServerSocket listener = serverSocket;
+        serverSocket = null;
+        if (listener != null) {
+            try {
+                listener.close();
+            } catch (IOException ignored) {
+            }
+        }
         for (Socket s : sockets) {
             closeQuietly(s);
         }
@@ -127,10 +138,10 @@ public final class PhoneMicServer {
 
     // ------------------------------------------------------------------ http
 
-    private void acceptLoop(ServerSocket serverSocket) {
+    private void acceptLoop(ServerSocket listener) {
         try {
             while (running) {
-                Socket socket = serverSocket.accept();
+                Socket socket = listener.accept();
                 sockets.add(socket);
                 Thread t = new Thread(() -> handle(socket), "McVoice-PhoneMic-Conn");
                 t.setDaemon(true);
@@ -142,8 +153,11 @@ public final class PhoneMicServer {
             }
         } finally {
             try {
-                serverSocket.close();
+                listener.close();
             } catch (IOException ignored) {
+            }
+            if (serverSocket == listener) {
+                serverSocket = null;
             }
             running = false;
         }
