@@ -68,6 +68,7 @@ public final class AudioPlayback {
     }
 
     private void closeLine() {
+        outputReady = false;
         SourceDataLine l = line;
         line = null;
         if (l != null) {
@@ -85,6 +86,15 @@ public final class AudioPlayback {
 
     public int activeTracks() {
         return tracks.size();
+    }
+
+    /** total samples currently queued for playback (diagnostics / tests) */
+    public int bufferedSamples() {
+        int total = 0;
+        for (Track track : tracks.values()) {
+            total += track.ring.available();
+        }
+        return total;
     }
 
     // ------------------------------------------------------------------ input
@@ -145,6 +155,7 @@ public final class AudioPlayback {
                 line = l;
                 outRate = rate;
                 blockFrames = block;
+                outputReady = true;
                 return;
             } catch (Exception e) {
                 last = e;

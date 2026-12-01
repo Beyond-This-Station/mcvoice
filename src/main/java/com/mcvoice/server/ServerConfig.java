@@ -40,6 +40,11 @@ public final class ServerConfig {
         return c;
     }
 
+    /** drop the cached instance so the next {@link #get()} re-reads the file */
+    public static synchronized void reload() {
+        instance = null;
+    }
+
     private static Path path() {
         return FMLPaths.CONFIGDIR.get().resolve("mcvoice-server.json");
     }

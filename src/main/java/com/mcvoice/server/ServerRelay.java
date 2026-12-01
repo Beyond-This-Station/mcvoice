@@ -66,6 +66,15 @@ public final class ServerRelay {
     }
 
     @SubscribeEvent
+    public static void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
+        // re-read the file for every world load, otherwise edits need a full game restart
+        ServerConfig.reload();
+        ServerConfig cfg = ServerConfig.get();
+        McVoice.LOG.info("[Voice] 服务端语音配置: enabled={}, maxRange={}, echoToSender={}",
+                cfg.enabled, cfg.maxRange, cfg.echoToSender);
+    }
+
+    @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         BUCKETS.remove(event.getEntity().getUUID());
     }

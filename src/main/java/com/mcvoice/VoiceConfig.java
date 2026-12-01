@@ -74,6 +74,12 @@ public final class VoiceConfig {
         return c;
     }
 
+    /** re-read the file (used when joining a world, so hand edits apply without restarting the game) */
+    public static synchronized void reload() {
+        instance = null;
+        get();
+    }
+
     public static Path path() {
         return FMLPaths.CONFIGDIR.get().resolve("mcvoice.json");
     }

@@ -77,6 +77,7 @@ public final class ClientVoice {
         }
         running = true;
         warnedServerMissing = false;
+        VoiceConfig.reload();
         VoiceConfig cfg = VoiceConfig.get();
 
         AudioPlayback pb = new AudioPlayback(ClientVoice::status);
