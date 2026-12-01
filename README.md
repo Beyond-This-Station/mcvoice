@@ -19,7 +19,7 @@
 
 ## 安装
 
-1. 下载 `mcvoice-1.20.1-<版本>.jar`，放进 `mods/` 目录。
+1. 下载 [`mcvoice-1.20.1-1.0.0.jar`](https://github.com/Beyond-This-Station/mcvoice/releases/latest/download/mcvoice-1.20.1-1.0.0.jar)，放进 `mods/` 目录。
 2. **联机时服务端也必须装同一个 jar**（单机 / 局域网开房时主机就是服务端，装了就行）。
 3. 启动游戏，进世界后按 `B` 检查设置，按 `V`（或直接说话）试试。
 
