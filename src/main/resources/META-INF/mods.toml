@@ -1,0 +1,26 @@
+﻿modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "mcvoice"
+version = "1.0.0"
+displayName = "鍐呯疆璇煶 Voice Chat"
+authors = "Beyond-This-Station"
+description = '''
+浣嶇疆璇煶鑱婂ぉ锛堣繎璺濈璇煶锛夈€?- 楹﹀厠椋庨噰闆?-> 16 kHz IMA-ADPCM 鍘嬬缉 -> 璧板師鐢?Minecraft 杩炴帴浼犺緭锛屼笉闇€瑕侀澶栫鍙?鍐呯綉绌块€?- 鏈嶅姟绔寜璺濈涓户锛坢cvoice-server.json 鐨?maxRange锛?- 瀹㈡埛绔寜鐜╁鐪熷疄璺濈琛板噺闊抽噺锛屽苟鎸夊乏鍙虫柟浣嶅仛绔嬩綋澹板畾浣?- 榛樿鎸夐敭锛歏 鎸変綇璇磋瘽锛堥渶鍦ㄨ缃噷鍒囨崲涓烘寜閿璇濇ā寮忥級/ M 闈欓煶 / B 璇煶璁剧疆
+'''
+
+[[dependencies.mcvoice]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mcvoice]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+ordering = "NONE"
+side = "BOTH"

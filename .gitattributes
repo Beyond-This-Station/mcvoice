@@ -1,0 +1,7 @@
+# 统一换行符：源码 LF，批处理 CRLF，二进制不转换
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.jar binary
+*.png binary
+*.ogg binary

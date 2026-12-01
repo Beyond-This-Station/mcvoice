@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#11151c">
+<title>手机麦克风 - 内置语音</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; padding: 24px 20px;
+    background: radial-gradient(circle at 50% 0%, #1d2735, #0d1016 70%);
+    color: #e7edf5; font-family: -apple-system, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    text-align: center; user-select: none;
+  }
+  h1 { font-size: 19px; letter-spacing: .06em; margin: 0; font-weight: 600; color: #cfe1ff; }
+  #status { font-size: 14px; padding: 6px 14px; border-radius: 999px; background: #1a2330; color: #9fb1c6; }
+  #status.ok { background: #12301f; color: #6ff0a4; }
+  #status.warn { background: #332015; color: #ffb46b; }
+  #status.err { background: #35171a; color: #ff8b8b; }
+  button {
+    width: min(340px, 84vw); padding: 20px; font-size: 19px; font-weight: 600; border: 0; border-radius: 18px;
+    background: linear-gradient(180deg, #2f7cf6, #1e5fd0); color: #fff; letter-spacing: .08em;
+    box-shadow: 0 10px 26px rgba(20, 70, 170, .45); transition: transform .08s ease;
+  }
+  button:active { transform: scale(.97); }
+  button.stop { background: linear-gradient(180deg, #e0524f, #b8342f); box-shadow: 0 10px 26px rgba(150, 40, 40, .4); }
+  .meter { width: min(340px, 84vw); height: 12px; border-radius: 8px; background: #1a2330; overflow: hidden; }
+  #bar { height: 100%; width: 0%; border-radius: 8px;
+         background: linear-gradient(90deg, #37d67a, #b6e23f 65%, #ff9f43); transition: width .05s linear; }
+  .hint { font-size: 12.5px; line-height: 1.7; color: #7e90a6; max-width: 340px; margin: 0; }
+  .hint b { color: #a9bdd6; font-weight: 600; }
+  code { background: #1a2330; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>手机麦克风 · 内置语音</h1>
+  <div id="status">正在连接电脑…</div>
+  <button id="toggle">开始说话</button>
+  <div class="meter"><div id="bar"></div></div>
+  <p class="hint">
+    保持本页在前台，锁屏或切到其它 App 会暂停麦克风。<br>
+    地址必须是 <code>localhost</code>（通过 USB 转发），不要用手机 IP 访问，否则浏览器不允许开麦。<br>
+    <b>第一次</b>点“开始说话”时，浏览器会询问是否允许使用麦克风，请选择允许。
+  </p>
+
+<script>
+(function () {
+  var TARGET = 16000;
+  var statusEl = document.getElementById('status');
+  var toggleEl = document.getElementById('toggle');
+  var barEl = document.getElementById('bar');
+
+  var ws = null, ctx = null, node = null, stream = null, src = null;
+  var running = false, reconnectTimer = null, keepAlive = null;
+  var ratio = 1, pos = 0, prev = 0, primed = false;
+  var streamBuf = [], streamBufLen = 0;
+  var outBuf = new Int16Array(320), outN = 0;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || '';
+  }
+
+  function wsUrl() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    return proto + location.host + '/ws';
+  }
+
+  function connect() {
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    try { ws = new WebSocket(wsUrl()); } catch (e) { setStatus('连接失败: ' + e.message, 'err'); return; }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = function () { setStatus(running ? '正在说话' : '已连接电脑', 'ok'); };
+    ws.onclose = function () {
+      ws = null;
+      if (running) {
+        setStatus('连接断开，重连中…', 'warn');
+        reconnectTimer = setTimeout(connect, 800);
+      } else {
+        setStatus('已断开', '');
+      }
+    };
+    ws.onerror = function () { };
+  }
+
+  function send(buf) {
+    if (ws && ws.readyState === 1) {
+      ws.send(buf);
+      return true;
+    }
+    return false;
+  }
+
+  // streaming linear resampler (ctx.sampleRate -> 16 kHz)
+  function feed(block) {
+    var n = block.length;
+    var srcBlock = new Float32Array(n + 1);
+    srcBlock[0] = primed ? prev : block[0];
+    srcBlock.set(block, 1);
+    primed = true;
+    prev = block[n - 1];
+
+    var p = pos;
+    while (p < n) {
+      var i = Math.floor(p), f = p - i;
+      streamBuf[streamBufLen++] = srcBlock[i] * (1 - f) + srcBlock[i + 1] * f;
+      p += ratio;
+    }
+    pos = p - n;
+
+    var idx = 0, sum = 0;
+    while (idx < streamBufLen) {
+      var need = 320 - outN;
+      var take = Math.min(need, streamBufLen - idx);
+      for (var k = 0; k < take; k++) {
+        var s = streamBuf[idx + k];
+        sum += s * s;
+        s = s < -1 ? -1 : (s > 1 ? 1 : s);
+        outBuf[outN + k] = s * 32767;
+      }
+      outN += take; idx += take;
+      if (outN === 320) {
+        send(outBuf.buffer.slice(0));
+        outN = 0;
+      }
+    }
+    var produced = streamBufLen;
+    streamBuf.length = 0; streamBufLen = 0;
+    if (produced > 0) {
+      var rms = Math.sqrt(sum / produced);
+      barEl.style.width = Math.min(100, Math.round(rms * 380)) + '%';
+    }
+  }
+
+  function pickContext() {
+    try { return new AudioContext({ sampleRate: TARGET }); } catch (e) { }
+    try { return new AudioContext(); } catch (e) { }
+    return new (window.webkitAudioContext)();
+  }
+
+  async function buildGraph() {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      video: false
+    });
+    ctx = pickContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    ratio = ctx.sampleRate / TARGET;
+    src = ctx.createMediaStreamSource(stream);
+
+    var workletOk = false;
+    if (ctx.audioWorklet) {
+      try {
+        var code = "class Cap extends AudioWorkletProcessor{process(inputs){var ch=inputs[0][0];if(ch)this.port.postMessage(new Float32Array(ch));return true;}}registerProcessor('cap',Cap);";
+        var url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+        node = new AudioWorkletNode(ctx, 'cap');
+        node.port.onmessage = function (e) { feed(e.data); };
+        src.connect(node);
+        node.connect(ctx.destination);
+        workletOk = true;
+      } catch (e) { workletOk = false; }
+    }
+    if (!workletOk) {
+      node = ctx.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = function (e) { feed(e.inputBuffer.getChannelData(0)); };
+      src.connect(node);
+      node.connect(ctx.destination);
+    }
+  }
+
+  async function start() {
+    toggleEl.disabled = true;
+    try {
+      await buildGraph();
+      running = true;
+      connect();
+      if (!keepAlive) keepAlive = setInterval(function () { send('keepalive'); }, 5000);
+      toggleEl.textContent = '停止';
+      toggleEl.className = 'stop';
+      setStatus('正在说话', 'ok');
+    } catch (e) {
+      var msg = e && e.message ? e.message : String(e);
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) {
+        setStatus('麦克风被拒绝：请确认地址是 localhost 并允许麦克风', 'err');
+      } else if (e && e.name === 'NotFoundError') {
+        setStatus('没有找到麦克风设备', 'err');
+      } else {
+        setStatus('打开麦克风失败: ' + msg, 'err');
+      }
+    } finally {
+      toggleEl.disabled = false;
+    }
+  }
+
+  function stop() {
+    running = false;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+    if (node) { try { node.disconnect(); } catch (e) { } node = null; }
+    if (src) { try { src.disconnect(); } catch (e) { } src = null; }
+    if (ctx) { try { ctx.close(); } catch (e) { } ctx = null; }
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    if (ws) { try { ws.close(); } catch (e) { } ws = null; }
+    barEl.style.width = '0%';
+    toggleEl.textContent = '开始说话';
+    toggleEl.className = '';
+    setStatus('已停止', '');
+  }
+
+  toggleEl.addEventListener('click', function () {
+    if (running) { stop(); } else { start(); }
+  });
+
+  // keep the socket alive while idle so the game sees us quickly
+  connect();
+  window.addEventListener('pagehide', function () { if (running) stop(); });
+})();
+</script>
+</body>
+</html>
