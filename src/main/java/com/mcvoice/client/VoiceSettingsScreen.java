@@ -184,7 +184,28 @@ public final class VoiceSettingsScreen extends Screen {
 
         String hint = String.format("距离衰减: %.0f 格内 100%%，%.0f 格外静音，曲线 %.2f",
                 cfg.referenceDistance, cfg.maxDistance, cfg.falloff);
-        graphics.drawCenteredString(this.font, Component.literal(hint), this.width / 2, meterY + 16, 0xFF8899AA);
+        if (this.height >= 260) {
+            graphics.drawCenteredString(this.font, Component.literal(hint), this.width / 2, meterY + 16, 0xFF8899AA);
+        }
+
+        // ---- diagnostics: does the server relay voice, and are we actually sending?
+        boolean serverOk = ClientVoice.serverHasVoice();
+        long sent = ClientVoice.sentPackets();
+        long ageMs = ClientVoice.lastSentAgeMs();
+        String serverLine = "服务端语音通道: " + (serverOk ? "已连接 ✔" : "未连接 ✘（服务端也要放同一个 jar）");
+        String sendLine;
+        if (sent == 0) {
+            sendLine = "已发送 0 包 —— 采集还没触发，试试说话或调低静音阈值";
+        } else if (ageMs == Long.MAX_VALUE) {
+            sendLine = "已发送 " + sent + " 包";
+        } else {
+            sendLine = String.format("已发送 %d 包 · 最近一次 %.1f 秒前", sent, ageMs / 1000.0);
+        }
+        int y2 = meterY + 13;
+        graphics.drawCenteredString(this.font, Component.literal(serverLine), this.width / 2, y2,
+                serverOk ? 0xFF66DD88 : 0xFFFF7A7A);
+        graphics.drawCenteredString(this.font, Component.literal(sendLine), this.width / 2, y2 + 11,
+                sent > 0 ? 0xFF88BBDD : 0xFFFFAA66);
     }
 
     @Override

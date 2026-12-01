@@ -44,6 +44,12 @@ public final class ClientVoice {
     private static int tickCounter;
     private static volatile Boolean adbCached;
     private static volatile boolean adbProbing;
+    private static final java.util.concurrent.atomic.AtomicLong SENT =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static volatile long lastSentNanos;
+    private static volatile long lastSendLogNanos;
+    private static volatile boolean serverVoice;
+    private static volatile long serverVoiceCheckedAt;
 
     private ClientVoice() {
     }
@@ -90,6 +96,55 @@ public final class ClientVoice {
         applyConfig();
         cap.start();
         McVoice.LOG.info("[Voice] client engine started (input={})", cfg.audioInput);
+
+        // tell the player (and the log) whether the server can actually relay voice
+        Thread probe = new Thread(() -> {
+            try {
+                Thread.sleep(3000L);
+            } catch (InterruptedException ignored) {
+                return;
+            }
+            if (!running) return;
+            boolean has = serverHasVoice();
+            McVoice.LOG.info("[Voice] 服务端语音通道: {}", has ? "已连接" : "未连接（服务端没有安装 mcvoice）");
+            if (!has) {
+                status("服务端未安装语音模组：你的语音会发送失败（需要把同一个 jar 放进服务端 mods 目录）");
+            }
+        }, "McVoice-ServerProbe");
+        probe.setDaemon(true);
+        probe.start();
+    }
+
+    /** whether the connected server also runs this mod (cached for 2 s) */
+    public static boolean serverHasVoice() {
+        long now = System.currentTimeMillis();
+        if (now - serverVoiceCheckedAt < 2000L) return serverVoice;
+        Minecraft mc = Minecraft.getInstance();
+        var listener = mc.getConnection();
+        boolean has = listener != null && VoiceChannel.remoteHasMod(listener.getConnection());
+        serverVoice = has;
+        serverVoiceCheckedAt = now;
+        return has;
+    }
+
+    public static long sentPackets() {
+        return SENT.get();
+    }
+
+    /** milliseconds since the last voice packet was sent, or Long.MAX_VALUE */
+    public static long lastSentAgeMs() {
+        long last = lastSentNanos;
+        return last == 0 ? Long.MAX_VALUE : (System.nanoTime() - last) / 1_000_000L;
+    }
+
+    public static double inputLevelDb() {
+        AudioCapture cap = capture;
+        return cap == null ? -100.0 : cap.currentLevelDb();
+    }
+
+    public static boolean isTransmittingNow() {
+        AudioCapture cap = capture;
+        return cap != null && cap.isTransmitting();
     }
 
     public static void stop() {
@@ -403,6 +458,14 @@ public final class ClientVoice {
                 return;
             }
             VoiceChannel.get().sendToServer(new VoiceUpPacket(data, reset));
+            long now = System.nanoTime();
+            SENT.incrementAndGet();
+            lastSentNanos = now;
+            if (now - lastSendLogNanos > 10_000_000_000L) {
+                lastSendLogNanos = now;
+                McVoice.LOG.info("[Voice] 正在发送语音: 累计 {} 包, 输入电平 {} dBFS, 输入源 {}",
+                        SENT.get(), String.format("%.1f", inputLevelDb()), isPhoneInput() ? "手机" : "本机麦克风");
+            }
         } catch (Exception e) {
             if (!warnedServerMissing) {
                 warnedServerMissing = true;
