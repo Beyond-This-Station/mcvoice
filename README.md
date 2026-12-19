@@ -1,6 +1,6 @@
 # 内置语音 · Voice Chat
 
-> Minecraft **1.20.1 / Forge 47.x** 的近距离语音聊天模组：**音量按玩家之间的真实距离衰减**，带左右声像定位和隔墙衰减；还能**用数据线把手机当麦克风**——手机上不用装任何 App。
+> Minecraft **1.21.1 / NeoForge 21.1.x（Java 21）** 的近距离语音聊天模组：**音量按玩家之间的真实距离衰减**，带左右声像定位和隔墙衰减；还能**用数据线把手机当麦克风**——手机上不用装任何 App。
 
 [特性](#特性) · [安装](#安装) · [按键](#按键) · [距离衰减](#距离衰减) · [手机当麦克风](#用-usb-把手机当麦克风) · [配置](#配置) · [自测](#怎么验证真的能听到) · [自己编译](#自己编译) · [实现要点](#实现要点)
 
@@ -19,11 +19,11 @@
 
 ## 安装
 
-1. 下载 [`mcvoice-1.20.1-1.0.0.jar`](https://github.com/Beyond-This-Station/mcvoice/releases/latest/download/mcvoice-1.20.1-1.0.0.jar)，放进 `mods/` 目录。
+1. 下载 `mcvoice-1.21.1-1.0.0.jar`，放进 `mods/` 目录。
 2. **联机时服务端也必须装同一个 jar**（单机 / 局域网开房时主机就是服务端，装了就行）。
 3. 启动游戏，进世界后按 `B` 检查设置，按 `V`（或直接说话）试试。
 
-> 需要 Forge 47.x（本模组在 1.20.1-47.4.29 上构建）。
+> 需要 Minecraft 1.21.1 + NeoForge 21.1.x 和 Java 21（本模组在 NeoForge 21.1.219 上构建）。
 
 ## 按键
 
@@ -124,22 +124,24 @@ d ≥ 最大听距              → 0（完全听不到）
 
 ## 自己编译
 
-需要 JDK 17：
+需要 JDK 21 + Gradle 8.10.2（ModDevGradle 2.0.107）：
 
 ```bash
-./gradlew build
-# 产物: build/libs/mcvoice-1.20.1-1.0.0.jar
+# 在本目录用 mc 目录里的 Gradle 8.10.2（build\port\gradle-8.10.2）
+gradle build
+# 产物: build/libs/mcvoice-1.21.1-1.0.0.jar
 ```
 
-如果在沙盒/受限环境里遇到 `accestransformers ... ReadOnlyFileSystemException`（Java 的 `Files.isWritable()` 被环境搞坏），
-可以看 [`tools/atshim`](tools/atshim/) 里的说明用一个等价工具替换访问转换器那一步。
+> 本机网络把 `maven.neoforged.net` 换成了 `neoforged.forgecdn.net` 镜像，并因 NeoFormRuntime 在
+> 本机 JDK 21 上编译 Minecraft 源码失败而暂时跳过 `createMinecraftArtifacts`（改用已编好的产物）。
+> 详细步骤和注意事项见 mc 目录下的 `mcvoice-使用说明.md`。
 
 ## 实现要点
 
 ```
 麦克风 → 增益/噪声门 → 47 阶 FIR 抗混叠 → 重采样到 16 kHz
        → IMA ADPCM 4bit（20 ms = 320 采样 = 160 字节，64 kbps）
-       → 自定义数据包（Forge SimpleChannel，走原版 TCP）
+       → 自定义数据包（NeoForge CustomPacketPayload，可选通道，走原版 TCP）
 服务端 → 按 maxRange 中继给附近玩家
 客户端 → 解码 → 重采样到声卡采样率 → 每个说话者一条环形缓冲
        → 按距离算增益 + 左右声像 → 混音 → SourceDataLine 输出
