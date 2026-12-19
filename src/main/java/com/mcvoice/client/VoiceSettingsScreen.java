@@ -140,8 +140,7 @@ public final class VoiceSettingsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFFFF);
 
         if (phoneButton != null) {
@@ -201,11 +200,16 @@ public final class VoiceSettingsScreen extends Screen {
         } else {
             sendLine = String.format("已发送 %d 包 · 最近一次 %.1f 秒前", sent, ageMs / 1000.0);
         }
+        sendLine = sendLine + String.format(" · 收包 %d · 断流 %d",
+                ClientVoice.receivedPackets(), ClientVoice.playbackUnderruns());
         int y2 = meterY + 13;
         graphics.drawCenteredString(this.font, Component.literal(serverLine), this.width / 2, y2,
                 serverOk ? 0xFF66DD88 : 0xFFFF7A7A);
         graphics.drawCenteredString(this.font, Component.literal(sendLine), this.width / 2, y2 + 11,
                 sent > 0 ? 0xFF88BBDD : 0xFFFFAA66);
+        for (var renderable : this.renderables) {
+            renderable.render(graphics, mouseX, mouseY, partialTick);
+        }
     }
 
     @Override

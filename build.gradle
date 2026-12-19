@@ -1,41 +1,52 @@
 plugins {
     id 'java'
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'net.neoforged.moddev' version '2.0.107'
 }
 
 version = '1.0.0'
 group = 'com.mcvoice'
 base {
-    archivesName = 'mcvoice-1.20.1'
+    archivesName = 'mcvoice-1.21.1'
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
+neoForge {
+    // Minecraft 1.21.1
+    version = '21.1.219'
 
     // only used for the local smoke test (gradlew runServer)
     runs {
         server {
-            workingDirectory project.file('run')
-            args '--nogui'
-            property 'forge.logging.console.level', 'info'
-            mods {
-                mcvoice {
-                    source sourceSets.main
-                }
-            }
+            server()
+            gameDirectory = project.file('run')
+            programArguments = ['--nogui']
+            logLevel = org.slf4j.event.Level.INFO
+        }
+        client {
+            client()
+            gameDirectory = project.file('run-client')
+        }
+    }
+    mods {
+        mcvoice {
+            sourceSet sourceSets.main
         }
     }
 }
 
-repositories {
-    mavenCentral()
-    maven { url = 'https://maven.minecraftforge.net/' }
+// Local build note:
+// The NeoFormRuntime (1.0.x) compile step fails on this machine's JDK 21, so the
+// generated NeoForge 21.1.219 artifacts (build/moddev/artifacts, compiled by javac
+// separately) are already in place. Keep the task disabled so Gradle does not
+// overwrite them. On a healthy machine you can delete this line and it will
+// decompile/compile NeoForge from scratch.
+tasks.named('createMinecraftArtifacts') {
+    enabled = false
 }
 
-dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+repositories {
+    mavenCentral()
 }
 
 tasks.withType(JavaCompile).configureEach {

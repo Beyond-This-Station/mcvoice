@@ -15,11 +15,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Client side glue: runs the microphone / playback engines and works out, every tick,
  * how loud and how far left/right every remote speaker has to be played.
  */
-@Mod.EventBusSubscriber(modid = McVoice.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = McVoice.MODID, value = Dist.CLIENT)
 public final class ClientVoice {
 
     private static final Map<Integer, Speaker> SPEAKERS = new ConcurrentHashMap<>();
@@ -122,7 +124,7 @@ public final class ClientVoice {
         if (now - serverVoiceCheckedAt < 2000L) return serverVoice;
         Minecraft mc = Minecraft.getInstance();
         var listener = mc.getConnection();
-        boolean has = listener != null && VoiceChannel.remoteHasMod(listener.getConnection());
+        boolean has = listener != null && NetworkRegistry.hasChannel(listener, VoiceUpPacket.TYPE.id());
         serverVoice = has;
         serverVoiceCheckedAt = now;
         return has;
@@ -141,6 +143,18 @@ public final class ClientVoice {
     public static double inputLevelDb() {
         AudioCapture cap = capture;
         return cap == null ? -100.0 : cap.currentLevelDb();
+    }
+
+    /** playback dropouts (jitter buffer ran dry) since the engine started */
+    public static long playbackUnderruns() {
+        AudioPlayback pb = playback;
+        return pb == null ? 0 : pb.underruns();
+    }
+
+    /** audio packets that reached the mixer */
+    public static long receivedPackets() {
+        AudioPlayback pb = playback;
+        return pb == null ? 0 : pb.receivedPackets();
     }
 
     public static boolean isTransmittingNow() {
@@ -172,6 +186,7 @@ public final class ClientVoice {
             cap.setMuted(cfg.muted);
             cap.setEnabled(cfg.enabled);
             cap.setPacketMs(cfg.packetMs);
+            cap.setCodec(cfg.codec);
         }
         AudioPlayback pb = playback;
         if (pb != null) {
@@ -315,8 +330,7 @@ public final class ClientVoice {
     }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
         if (!running) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null && mc.getConnection() != null) {
@@ -440,25 +454,25 @@ public final class ClientVoice {
         sp.lastPacketNanos = System.nanoTime();
         AudioPlayback pb = playback;
         if (pb != null) {
-            pb.enqueue(packet.speakerId, packet.x, packet.y, packet.z, packet.data, packet.reset());
+            pb.enqueue(packet.speakerId, packet.x, packet.y, packet.z, packet.data, packet.reset(), packet.pcm16());
         }
     }
 
     /** called by the capture thread */
-    private static void sendToServer(byte[] data, boolean reset) {
+    private static void sendToServer(byte[] data, boolean reset, boolean pcm16) {
         if (!running) return;
         Minecraft mc = Minecraft.getInstance();
         var listener = mc.getConnection();
         if (listener == null) return;
         try {
-            if (!VoiceChannel.remoteHasMod(listener.getConnection())) {
+            if (!NetworkRegistry.hasChannel(listener, VoiceUpPacket.TYPE.id())) {
                 if (!warnedServerMissing) {
                     warnedServerMissing = true;
                     status("服务器端未检测到语音模组，你的语音发不出去（服务端也需要安装本模组）");
                 }
                 return;
             }
-            VoiceChannel.get().sendToServer(new VoiceUpPacket(data, reset));
+            PacketDistributor.sendToServer(new VoiceUpPacket(data, reset, pcm16));
             long now = System.nanoTime();
             SENT.incrementAndGet();
             lastSentNanos = now;

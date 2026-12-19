@@ -6,11 +6,12 @@ import com.mcvoice.net.VoiceDownPacket;
 import com.mcvoice.net.VoiceUpPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.util.Map;
 import java.util.UUID;
@@ -20,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Relays voice packets between players of the same dimension that are close enough.
  * Runs on both dedicated servers and the integrated (single player / LAN) server.
  */
-@Mod.EventBusSubscriber(modid = McVoice.MODID)
+@EventBusSubscriber(modid = McVoice.MODID)
 public final class ServerRelay {
 
     private static final Map<UUID, Bucket> BUCKETS = new ConcurrentHashMap<>();
@@ -49,24 +50,26 @@ public final class ServerRelay {
             if (other == sender) continue;
             if (other.isSpectator() && sender.isSpectator()) continue;
             if (other.distanceToSqr(sender) > rangeSq) continue;
+            // optional payload: never send to a client that did not negotiate the voice channel
+            if (!NetworkRegistry.hasChannel(other.connection, VoiceDownPacket.TYPE.id())) continue;
             try {
-                VoiceChannel.get().send(PacketDistributor.PLAYER.with(() -> other), down);
+                PacketDistributor.sendToPlayer(other, down);
             } catch (Exception e) {
                 McVoice.LOG.debug("[Voice] relay to {} failed: {}", other.getGameProfile().getName(), e.toString());
             }
         }
 
         // self test: hear yourself through the whole chain (client capture -> relay -> playback)
-        if (cfg.echoToSender) {
+        if (cfg.echoToSender && NetworkRegistry.hasChannel(sender.connection, VoiceDownPacket.TYPE.id())) {
             try {
-                VoiceChannel.get().send(PacketDistributor.PLAYER.with(() -> sender), down);
+                PacketDistributor.sendToPlayer(sender, down);
             } catch (Exception ignored) {
             }
         }
     }
 
     @SubscribeEvent
-    public static void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
+    public static void onServerStarting(net.neoforged.neoforge.event.server.ServerStartingEvent event) {
         // re-read the file for every world load, otherwise edits need a full game restart
         ServerConfig.reload();
         ServerConfig cfg = ServerConfig.get();

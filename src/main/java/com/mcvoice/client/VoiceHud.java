@@ -5,30 +5,32 @@ import com.mcvoice.VoiceConfig;
 import com.mcvoice.audio.AudioCapture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.client.gui.LayeredDraw;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 
 import java.util.List;
 
 /** Bottom-left "who is talking" list plus a small microphone indicator. */
-@Mod.EventBusSubscriber(modid = McVoice.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-public final class VoiceHud implements IGuiOverlay {
+@EventBusSubscriber(modid = McVoice.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+public final class VoiceHud implements LayeredDraw.Layer {
 
     @SubscribeEvent
-    public static void register(RegisterGuiOverlaysEvent event) {
-        event.registerAboveAll("mcvoice_speakers", new VoiceHud());
+    public static void register(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(McVoice.MODID, "mcvoice_speakers"), new VoiceHud());
     }
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphics graphics, net.minecraft.client.DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
         VoiceConfig cfg = VoiceConfig.get();
         if (!cfg.showHud) return;
+        int screenWidth = graphics.guiWidth();
+        int screenHeight = graphics.guiHeight();
 
         List<ClientVoice.Speaker> speakers = ClientVoice.audibleSpeakers();
         int visible = 0;

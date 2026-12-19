@@ -1,7 +1,7 @@
 package com.mcvoice.phone;
 
 import com.mcvoice.McVoice;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;

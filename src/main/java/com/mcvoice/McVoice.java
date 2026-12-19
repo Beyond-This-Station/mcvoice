@@ -1,12 +1,9 @@
 package com.mcvoice;
 
 import com.mcvoice.net.VoiceChannel;
-import net.minecraftforge.fml.IExtensionPoint;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.network.NetworkConstants;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -23,19 +20,16 @@ public final class McVoice {
 
     public static final String MODID = "mcvoice";
     public static final String VERSION = "1.0.0";
-    public static final String PROTOCOL = "1";
+    public static final String PROTOCOL = "3";
     public static final Logger LOG = LogManager.getLogger("VoiceChat");
 
-    public McVoice() {
-        var modBus = FMLJavaModLoadingContext.get().getModEventBus();
-        modBus.addListener(McVoice::commonSetup);
-
-        // works on both sides, never blocks a connection because of a missing mod
-        ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
-                () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (a, b) -> true));
+    public McVoice(IEventBus modBus) {
+        // payloads are registered as optional, so a client without the mod can still join a
+        // server that has it (it just cannot send or receive voice)
+        modBus.addListener(McVoice::registerPayloads);
     }
 
-    private static void commonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(VoiceChannel::register);
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        VoiceChannel.register(event);
     }
 }

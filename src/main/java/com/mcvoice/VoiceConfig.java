@@ -2,7 +2,7 @@ package com.mcvoice;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -39,6 +39,8 @@ public final class VoiceConfig {
     public volatile double vadThresholdDb = -45.0;
     /** length of one network packet in ms (20 / 40 / 60 / 80) */
     public volatile int packetMs = 40;
+    /** "pcm16" = raw 48 kHz 16 bit (768 kbit/s), "adpcm" = a quarter of that */
+    public volatile String codec = "pcm16";
 
     // ---------------- playback
     public volatile float voiceVolume = 1.0f;

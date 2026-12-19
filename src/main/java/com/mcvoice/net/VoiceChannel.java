@@ -2,56 +2,44 @@ package com.mcvoice.net;
 
 import com.mcvoice.McVoice;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
- * The single custom channel used by the mod. Voice travels over the normal Minecraft
+ * The custom payloads used by the mod. Voice travels over the normal Minecraft
  * connection (no extra ports, no port forwarding); the server relays each packet to the
  * players close enough to hear it.
  */
 public final class VoiceChannel {
 
-    public static final ResourceLocation NAME = new ResourceLocation(McVoice.MODID, "voice");
-    private static SimpleChannel channel;
+    public static final ResourceLocation NAME = ResourceLocation.fromNamespaceAndPath(McVoice.MODID, "voice");
 
     private VoiceChannel() {
     }
 
-    public static SimpleChannel get() {
-        return channel;
-    }
+    public static void register(RegisterPayloadHandlersEvent event) {
+        // optional: other clients / servers without mcvoice may still connect
+        PayloadRegistrar registrar = event.registrar(McVoice.PROTOCOL).optional();
 
-    public static void register() {
-        SimpleChannel ch = NetworkRegistry.newSimpleChannel(NAME,
-                () -> McVoice.PROTOCOL,
-                version -> version.equals(McVoice.PROTOCOL) || version.isEmpty(),
-                version -> version.equals(McVoice.PROTOCOL) || version.isEmpty());
+        registrar.playToServer(VoiceUpPacket.TYPE, VoiceUpPacket.CODEC,
+                (msg, ctx) -> {
+                    if (ctx.player() instanceof ServerPlayer sender) {
+                        com.mcvoice.server.ServerRelay.onVoiceUp(msg, sender);
+                    }
+                });
 
-        ch.messageBuilder(VoiceUpPacket.class, 0, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(VoiceUpPacket::write)
-                .decoder(VoiceUpPacket::new)
-                .consumerMainThread((msg, ctx) -> com.mcvoice.server.ServerRelay.onVoiceUp(msg, ctx.get().getSender()))
-                .add();
+        // Both payload types must be registered on both sides (the dedicated server needs the
+        // codec to send client-bound packets). The client class is only touched on the client.
+        registrar.playToClient(VoiceDownPacket.TYPE, VoiceDownPacket.CODEC,
+                (msg, ctx) -> {
+                    if (FMLEnvironment.dist == Dist.CLIENT) {
+                        com.mcvoice.client.ClientVoice.onVoiceDown(msg);
+                    }
+                });
 
-        // client-only packet: registered from a client-only class so dedicated servers never touch it
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.mcvoice.client.ClientPackets.register(ch));
-
-        channel = ch;
         McVoice.LOG.info("[Voice] channel {} registered (protocol {})", NAME, McVoice.PROTOCOL);
-    }
-
-    /** true when the other side of the given connection also runs the mod. */
-    public static boolean remoteHasMod(net.minecraft.network.Connection connection) {
-        SimpleChannel ch = channel;
-        if (ch == null || connection == null) return false;
-        try {
-            return ch.isRemotePresent(connection);
-        } catch (Exception e) {
-            return false;
-        }
     }
 }
